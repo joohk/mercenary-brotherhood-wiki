@@ -2,68 +2,85 @@
 type: guide
 tags:
   - guide/mechanics
-source: game data (glossary.json, stats.json, abilities, traits, enemy passives)
+source: game code (modes/tactical/morale.py, status_applier.py, combat_constants/xp_morale.py, systems/family_bonds.py)
 ---
 
-How morale works: what forces a morale check, what Shaken does, and how to prevent or cure it.
+How morale works: when a unit has to check, how the roll works, what Shaken does, and how to stop it.
 
-> [!info] Source and limits
-> Built from the game's shipped data files (`modding/reference_data/`). The data gives the **inputs**: Willpower, check modifiers and what causes a check. The **exact roll formula** (how Willpower turns into a pass chance) is in the compiled game code, which this wiki doesn't decompile. Anything not stated in the data is marked *unknown*.
+> [!info] Source
+> Read from the game code of the current Early Access build (`modes/tactical/morale.py` and related modules). The numbers are the game's own constants, so a patch can change them.
 
-## The short version
+## The roll
+
+```
+pass if  d100 ≤ effective Willpower
+```
+
+So **Willpower is your pass chance in percent**. A unit with 45 Willpower passes 45% of the time. At 100 or more it always passes.
 
 ```mermaid
 flowchart TD
-    T[Trigger: ally dies nearby, a fear ability,<br/>Terrifying foe, Suppression hit...] --> C{Morale check<br/>vs Willpower<br/>+ check modifiers}
-    C -- pass --> OK[No effect<br/>Steadfast skill gains XP]
-    C -- fail --> S[Shaken: −20 Willpower]
-    S -- "fails again (enemies only)" --> F[Fleeing]
-    S -- "Rally / Anthem / Cleansing Wave" --> OK2[Shaken removed]
+    T[Trigger] --> I{Immune?<br/>War Veteran, Cold-Blooded,<br/>Oath Unbroken relic...}
+    I -- yes --> X[No check]
+    I -- no --> R{"d100 ≤ effective Willpower?"}
+    R -- pass --> P[Nothing happens<br/>+ Steadfast XP]
+    R -- fail --> S{Already Shaken?}
+    S -- no --> SH["Shaken: −20 Willpower<br/>for 5 of its own turns"]
+    S -- "yes, enemy" --> FL[Flees the field]
+    S -- "yes, your merc" --> N[Nothing more:<br/>your mercs never flee]
 ```
 
-- **Shaken = −20 Willpower.** That's the only stat effect the data names. A lower Willpower then makes the next morale check easier to fail.
-- **Your mercenaries never flee.** Enemies do: an enemy that is already Shaken and fails again **Flees** (Warcry of Ruin says so explicitly: "Shaken (or Fleeing if already Shaken)").
-- **Willpower** is the stat the check is made against. Willpower above 40 also boosts fatigue recovery, Magic Power and [[Second Wind (Ability)|Second Wind]] healing.
+## What triggers a check
 
-## What forces a morale check
-
-| Trigger | Modifier | Source |
+| Trigger | Rule | Willpower modifier |
 |---|---|---|
-| An ally dies alongside you | — | Implied by traits that skip it ("Never makes a morale check when an ally dies alongside them") |
-| Each deserter ally that dies within 3 hexes | −8 Willpower **permanently**, plus an immediate check | Crumbling Resolve (enemy passive) |
-| First time you engage a [[Terrifying]] foe in melee | Check at **−15** Willpower | Terrifying (enemy passive) |
-| Warcry of Ruin, enemies within 6 hexes | Check at **−30** Willpower | Warcry of Ruin |
-| A hit on a foe at 4+ Suppression | Forced check | [[Rattling Shots]] |
+| **An adjacent ally dies** | The ally was next to you | — |
+| **A family member dies** | Siblings or father and son, anywhere on the field | **−15** |
+| **Low HP** | Your HP drops below **25%** of max | — |
+| **Outnumbered** | Adjacent enemies ≥ **3 × (adjacent allies + 1)**. Alone: 3 enemies next to you. With one ally beside you: 6. | — |
+| Ability and passive triggers | Warcry of Ruin (−30), Terrifying (−15 the first time you engage it in melee), [[Rattling Shots]], Crumbling Resolve | as listed |
 
-**Modifiers applied only to the check:**
-- Adjacent ally with Rallying Presence or Iron Discipline: **+5**.
-- Adjacent enemy with Intimidating Presence: **−5**.
-- Iron Discipline: allies within 3 hexes of a dying carrier get **−10** Willpower for 2 turns.
+Traits that ignore ally deaths ("has buried too many to be shaken by one more") skip the adjacent-ally check.
 
-## What makes a unit Shaken directly (no check)
+## Effective Willpower in a check
 
-Rout, Dissonant Chord (also −12 Willpower for 2 turns, radius 2), Grand Finale (every enemy), Ragnarok, and Executioner's Tithe (foes within 2 hexes of your kill).
+```
+effective Willpower = Willpower stat (with every buff and debuff, Shaken's −20 included)
+                    + trigger modifier            (kin death −15, Warcry −30, …)
+                    + 30   if the unit has Fearless
+                    + 20   if the unit has Last Stand and is below 25% HP
+                    − 5    if any adjacent enemy has Intimidating Presence (one counts, not each)
+                    + 5    if any adjacent ally has Rallying Presence (one counts)
+                    + Willpower behaviour bonuses, ally willpower auras (songs), dark chant
+                    + relationship "anchor" bonus from close comrades standing next to you (your mercs only)
+                    − encirclement penalty when surrounded
+```
 
-## Protection and cures
+## Shaken
+
+- **−20 Willpower** for **5 of the unit's own turns**. Being Shaken makes the next check easier to fail.
+- An **enemy** that fails a check while already Shaken **flees**. Your mercenaries never flee: a second failure does nothing more.
+- Some abilities make a unit Shaken without any roll: Rout, Dissonant Chord, Grand Finale, Ragnarok and Executioner's Tithe.
+- Status immunity blocks Shaken entirely: [[Unbreakable Will (Skill Trait)]], the Iron Will and Steady magic properties, Immunity, Avatar State and Battle Trance.
+
+## Never checks
+
+[[War Veteran]] (and its upgrade), the enemy passive Cold-Blooded, the Oath Unbroken relic power, some feral beasts, and a cornered animal that has its bonus.
+
+## Cures and boosts
 
 | Effect | Where |
 |---|---|
-| Automatically pass all morale checks | [[War Veteran]] |
-| Immune to Shaken | [[Unbreakable Will (Skill Trait)]], Unbreakable Will (trait), Iron Will and Steady magic properties, Oathkeeper |
-| You and allies within 3 tiles cannot be Shaken | a relic power |
-| Immune to all statuses for a few turns | Immunity, Avatar State, Battle Trance |
-| Cleanse Shaken from all allies + Willpower boost | Rallying Cry (+25 for 2 turns), Anthem of Valor (+20 for 3 turns) |
+| Cleanse Shaken on all allies, +25 Willpower for 2 turns | Rallying Cry |
+| Cleanse Shaken on all allies, +20 Willpower for 3 turns | Anthem of Valor |
 | Cleanse Shaken within 3 hexes | Cleansing Wave |
-| Raise Willpower nearby | [[Rally (Ability)]], Song of Valor (+8), Mocking Anthem (+6) |
+| Raise nearby Willpower | [[Rally (Ability)]], Song of Valor (+8), Mocking Anthem (+6) |
+
+**Willpower also matters outside morale.** Each point above 40 raises fatigue recovery when resting (see [[Fatigue]]) and adds Magic Power.
 
 ## Punishing Shaken foes
 
-- [[Mind Shaper]] signature: **+12** to hit against a Shaken foe.
-- A Shaken-target trait: **+14%** damage against a Shaken foe.
+- [[Mind Shaper]] signature: **+12** to hit a Shaken foe.
+- One trait: **+14%** damage against a Shaken foe.
 - A cultist trait: **+19%** damage while *you* are Shaken.
-
-## Unknown from the data
-
-- The pass chance per point of Willpower.
-- How long Shaken lasts without a cure.
-- Whether being reduced to low HP triggers a check.
+- Each enemy you make Shaken counts toward your merc's "enemies routed" record.

@@ -2,50 +2,62 @@
 type: guide
 tags:
   - guide/mechanics
-source: game data (skills, skill traits, hidden-depth traits, relics)
+source: game code (modes/tactical/behavior_resolver.py, attack_resolver.py, enemy_ai.py, gui combat_screen.py)
 ---
 
 Questions where two things look the same, or where it isn't obvious whether effects stack.
 
-> [!info] Source and limits
-> Built from the game's shipped data files. Where the answer depends on compiled code the wiki doesn't decompile, the page says so and gives the most likely reading of the data.
+> [!info] Source
+> Read from the game code of the current Early Access build. A patch can change it.
+
+## How "behaviour" effects stack (the general rule)
+
+Many traits grant a named behaviour with a value (for example `concussive_strike: 0.2`). When a unit has the same behaviour from several sources, the game uses **only the highest value**; same-name behaviours never add up. Effects tied to a weapon (like Mace Fighting's) only count while that weapon is wielded.
+
+Designers make things stack by giving them a **different** behaviour name, as Concussive does below.
 
 ## Stun on heavy hits: Concussive Strike, Concussive, Mace Fighting
 
-Every source below works on **melee hits that deal 12+ damage**.
+```
+stun chance = highest concussive_strike source + highest concussive_strike_bonus source
+roll once per melee hit that deals 12 or more damage (after armour)
+```
 
-| Source | Kind (data id) | Chance | Weapon |
-|---|---|---|---|
-| [[Concussive Strike]] ([[Armor Breaker]] trait) | base `concussive_strike` | 20% → 30% at level 2 | Any melee |
-| [[Mace Fighting]] level 5+ | base `concussive_strike` | 15% | Maces only |
-| [[Bloodline of Giants]] (hidden depth) | base `concussive_strike` | 20% | Melee |
-| [[Concussive]] (Mace Fighting trait) | bonus `concussive_strike_bonus` | +10% → +20% at level 2 | "Added to any other stun chance" |
+| Source | Counts as | Chance |
+|---|---|---|
+| [[Concussive Strike]] ([[Armor Breaker]] trait) | base | 20%, 30% at level 2 |
+| [[Mace Fighting]] level 5+ (mace only) | base | 15% |
+| [[Bloodline of Giants]] (hidden depth) | base | 20% |
+| [[Concussive]] (Mace Fighting trait) | **bonus** | +10%, +20% at level 2 |
 
-**How they combine:**
-- **There's one stun roll per hit.** All sources feed the same check, so several sources never give extra rolls.
-- **The bonus adds.** Concussive is a separate bonus effect whose text says it's added to the other stun chances.
-- **The base sources most likely don't add to each other.** They're all the same effect, and the game gives a separate "bonus" effect for adding. So the highest base value probably wins. *The data doesn't settle this; the developer or a test mod can.*
+**Maces also have a separate built-in stun:** **5%** on every melee hit with a mace, at any damage. It's an independent roll, made before the Concussive check.
 
-**Worked example.** A mace user with Mace Fighting 5+, Concussive Strike 2 and Concussive 2:
-`max(30%, 15%) + 20% = 50%` (most likely). That would be 65% if the base sources were summed.
+**Worked example.** A mace user with Mace Fighting 5+, Concussive Strike 2 and Concussive 2, hitting for 12+:
+- Concussive roll: `max(30%, 15%) + 20% = 50%`.
+- Built-in mace roll: 5%.
+- Total chance to stun: `1 − (0.95 × 0.50) =` **52.5%**.
 
 **Is it worth taking both?**
-- **Concussive Strike + Concussive:** yes. One is a base chance and the other a bonus, so they're designed to combine.
-- **Concussive Strike on a mace user:** it upgrades the base from 15% to 30%, and it's the only way to get the stun on a non-mace melee weapon.
+- **Concussive Strike + Concussive:** yes, they add.
+- **Concussive Strike + Mace Fighting level 5:** only the higher counts, so Concussive Strike's 30% replaces the mace's 15%. Taking Concussive Strike on a mace user upgrades 15% to 30%, but don't count on 45%.
+- **Two base sources at once** (for example Bloodline of Giants plus Concussive Strike): no extra chance. Only the highest counts.
 
 ## Ghost Step vs Disengage
 
-Both come in two versions, from the Dodge Master tree and from the [[Skirmisher (Skill)|Skirmisher]] tree.
+For your own units, both do **the same thing**: moving out of an enemy's reach **doesn't provoke disengagement attacks**. The game checks them side by side, together with the [[Street Urchin]] signature, the goblin racial free disengage and invisibility. Any one of them is enough.
 
 | | [[Disengage (Skill Trait, Skirmisher)\|Disengage]] (uncommon) | [[Ghost Step (Skill Trait, Skirmisher)\|Ghost Step]] (rare) |
 |---|---|---|
-| Text | "Slip out of melee without provoking a free attack." | "Slip through enemy zones of control." |
-| Solves | The **free attack** when you step away from an adjacent enemy | **Movement**: zones of control normally stop you; this lets you keep walking past enemies |
-| Upgrade | None | Level 2: −10% enemy ranged hit chance against you |
+| No disengagement attacks when leaving melee | ✔ | ✔ |
+| Upgrade | none | Level 2: −10% enemy ranged hit chance against you |
 
-**In short:** Disengage makes **leaving** a fight safe; Ghost Step lets you **move through** an enemy line. The data doesn't say whether Ghost Step also stops the free attack on leaving melee. If it does in play, Disengage adds little once you have Ghost Step.
+**Verdict:** never take both on the same unit; the second adds nothing. Ghost Step is Disengage plus a ranged-defence upgrade. Take whichever you're offered first. Disengage is easier to roll because it's uncommon.
 
-Other ways to avoid the free attack: the [[Street Urchin]] signature (never takes a disengagement attack), a relic power ("never provokes disengagement attacks"), and a magic property that turns movement into a jump that ignores zones of control.
+**What zones of control actually do to your units:**
+1. Every enemy you move away from gets a **free attack (disengagement attack)** unless one of the effects above applies.
+2. Shooting while an enemy is **adjacent** gives **−20** to your ranged hit chance. Neither skill removes this.
+
+Your units' movement isn't stopped by zones of control. "Stop on entering a zone of control" is a rule only the enemy AI follows.
 
 ## Related
 
