@@ -25,9 +25,12 @@ One table per kind of thing in the game: [[Abilities]], [[Arch-Villains]], [[Asc
 
 - [[Ability Upgrade Values]]
 - [[Encounter Scaling]]
+- [[Fatigue]]
 - [[Magic Academy]]
+- [[Morale and Shaken]]
 - [[Save Files]]
 - [[Skill Traits and Upgrades]]
+- [[Stacking and Edge Cases]]
 
 ## About this wiki
 

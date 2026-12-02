@@ -13,9 +13,12 @@ Guides to how the game works under the hood, plus the glossary and stats.
 
 - [[Ability Upgrade Values]]
 - [[Encounter Scaling]]
+- [[Fatigue]]
 - [[Magic Academy]]
+- [[Morale and Shaken]]
 - [[Save Files]]
 - [[Skill Traits and Upgrades]]
+- [[Stacking and Edge Cases]]
 
 ## Reference
 
